@@ -1,6 +1,6 @@
 {
   "name": "Godot C# - Cronicas de las Tres Deidades",
-  "image": "mcr.microsoft.com/devcontainers/dotnet:0-10.0",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:8.0-noble",
   "features": {
     "ghcr.io/devcontainers/features/common-utils:2": {}
   },
