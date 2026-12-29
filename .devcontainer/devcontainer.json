@@ -1,0 +1,16 @@
+{
+  "name": "Godot C# - Cronicas de las Tres Deidades",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:0-10.0",
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {}
+  },
+  "postCreateCommand": "bash .devcontainer/setup-godot.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csharp",
+        "geequlim.godot-tools"
+      ]
+    }
+  }
+}
