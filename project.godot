@@ -1,0 +1,13 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+config/name="Cronicas de las Tres Deidades"
+config/features=PackedStringArray("4.8", "C#")
+run/main_scene="res://Main.tscn"
+
+[autoload]
+GameState="*res://autoload/GameState.cs"
+
+[dotnet]
+project/assembly_name="CronicasTresDeidades"
