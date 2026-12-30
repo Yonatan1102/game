@@ -1,0 +1,17 @@
+6d3b77f294a95ad2bb592a87da89201d
+::res://::1798662294
+Main.tscn::PackedScene::-1::1798580803::0::1::::<><><>0<>0<><>::
+README.md::TextFile::-1::1798571506::0::1::::<><><>0<>0<><>::
+::res://autoload/::1798580183
+GameState.cs::CSharpScript::526433923280285653::1798662832::0::1::::<>Node<><>0<>0<><>::
+::res://entities/::1798576888
+::res://entities/heralds/::1798583119
+HeraldStateController.cs::CSharpScript::3966099230049627801::1798583142::0::1::::<>CharacterBody2D<><>0<>0<><>::
+::res://entities/player/::1798582918
+PlayerController.cs::CSharpScript::3534110867093863864::1798662960::0::1::::<>CharacterBody2D<><>0<>0<><>::
+::res://entities/priestess/::1798576888
+::res://systems/::1798576888
+::res://systems/combat/::1798583044
+IDamageable.cs::CSharpScript::5573211416693760934::1798583072::0::1::::<><><>0<>0<><>::
+::res://systems/world/::1798576888
+::res://ui/::1798576888

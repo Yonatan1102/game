@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CronicasTresDeidades")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+aed729277ea893f63edc084756901a836efce3e7")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1fc5e8c00e8fe749fbf50251cb7b4a00658cfe78")]
 [assembly: System.Reflection.AssemblyProductAttribute("CronicasTresDeidades")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CronicasTresDeidades")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

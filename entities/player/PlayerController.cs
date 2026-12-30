@@ -1,168 +1,256 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace CronicasTresDeidades;
 
-public partial class PlayerController : CharacterBody2D, IDamageable
+public partial class PlayerController : CharacterBody2D
 {
-    [Export] public float MoveSpeed = 240f;
-    [Export] public float JumpVelocity = -420f;
-    [Export] public float DashSpeed = 620f;
+    [ExportGroup("Movimiento")]
+    [Export] public float MoveSpeed = 260f;
+    [Export] public float GroundAccel = 2600f;
+    [Export] public float GroundDecel = 3000f;
+    [Export] public float AirAccel = 1600f;
+    [Export] public float AirDecel = 1100f;
+    [Export] public float MaxFallSpeed = 760f;
+
+    [ExportGroup("Salto")]
+    [Export] public float JumpVelocity = -440f;
+    [Export] public float JumpCutMultiplier = 0.5f;
+    [Export] public float CoyoteTime = 0.10f;
+    [Export] public float JumpBufferTime = 0.12f;
+
+    [ExportGroup("Dash (Historia)")]
+    [Export] public float DashSpeed = 640f;
     [Export] public float DashDuration = 0.16f;
-    [Export] public float AttackDuration = 0.18f;
-    [Export] public float AttackCooldown = 0.28f;
-    [Export] public int AttackDamage = 1;
-    [Export] public float KnockbackStrength = 260f;
-    [Export] public float HitStunDuration = 0.16f;
-    [Export] public float InvulnerabilityDuration = 0.7f;
-    [Export] public float AttackRange = 72f;
-    [Export] public float AttackHeight = 56f;
+    [Export] public float DashCooldown = 0.45f;
+
+    [ExportGroup("Espada y Combo")]
+    [Export] public float BaseSwordDamage = 10f;
+    [Export] public float ThirdHitDamage = 12.5f;
+    [Export] public float AttackDuration = 0.16f;
+    [Export] public float AttackCooldown = 0.24f;
+    [Export] public float ComboWindow = 0.65f;
+    [Export] public float KnockbackForce = 180f;
+
+    private Area2D? _swordHitbox;
+    private readonly HashSet<ulong> _hitTargetsThisSwing = new();
+
+    private int _facing = 1;
+    private float _coyoteTimer;
+    private float _jumpBufferTimer;
 
     private float _dashTimer;
+    private float _dashCooldownTimer;
+
+    private int _comboStep; // 0 = sin racha, 1 = tras 1er golpe, 2 = tras 2do golpe, 3 = remate (12.5)
+    private float _comboResetTimer;
     private float _attackTimer;
     private float _attackCooldownTimer;
-    private float _hitStunTimer;
-    private float _invulnerabilityTimer;
-    private int _facing = 1;
-    private bool _dead;
-    private Area2D _attackHitbox = null!;
-    private CollisionShape2D _attackShape = null!;
-    private GameState _gameState = null!;
+    private float _currentSwingDamage;
 
     public override void _Ready()
     {
-        _gameState = GetNode<GameState>("/root/GameState");
-        CreateAttackHitbox();
+        _swordHitbox = GetNodeOrNull<Area2D>("SwordHitbox");
+        if (_swordHitbox != null)
+        {
+            _swordHitbox.Monitoring = false;
+            _swordHitbox.BodyEntered += OnSwordHitboxBodyEntered;
+            _swordHitbox.AreaEntered += OnSwordHitboxAreaEntered;
+        }
     }
-
 
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
         Vector2 velocity = Velocity;
 
-        _attackCooldownTimer = Mathf.Max(0f, _attackCooldownTimer - dt);
-        _invulnerabilityTimer = Mathf.Max(0f, _invulnerabilityTimer - dt);
+        UpdateTimers(dt, ref velocity);
 
-        if (_dead)
+        if (_dashTimer > 0f)
         {
-            Velocity = Vector2.Zero;
+            velocity.X = _facing * DashSpeed;
+            velocity.Y = 0f;
+            Velocity = velocity;
             MoveAndSlide();
             return;
         }
 
-        if (_hitStunTimer > 0f)
+        // Movimiento horizontal
+        float inputX = Input.GetAxis("move_left", "move_right");
+        if (!Mathf.IsZeroApprox(inputX) && _attackTimer <= 0f)
         {
-            _hitStunTimer -= dt;
-            velocity += GetGravity() * dt;
+            _facing = inputX > 0f ? 1 : -1;
         }
-        else if (_dashTimer > 0f)
+
+        float targetSpeedX = inputX * MoveSpeed;
+        float accel = IsOnFloor()
+            ? (!Mathf.IsZeroApprox(inputX) ? GroundAccel : GroundDecel)
+            : (!Mathf.IsZeroApprox(inputX) ? AirAccel : AirDecel);
+
+        velocity.X = Mathf.MoveToward(velocity.X, targetSpeedX, accel * dt);
+
+        // Gravedad, coyote y jump buffer
+        if (!IsOnFloor())
         {
-            _dashTimer -= dt;
-            velocity.X = _facing * DashSpeed;
+            velocity.Y = Mathf.Min(MaxFallSpeed, velocity.Y + GetGravity().Y * dt);
+        }
+
+        if (_jumpBufferTimer > 0f && _coyoteTimer > 0f)
+        {
+            velocity.Y = JumpVelocity;
+            _jumpBufferTimer = 0f;
+            _coyoteTimer = 0f;
+        }
+
+        if (Input.IsActionJustReleased("jump") && velocity.Y < 0f)
+        {
+            velocity.Y *= JumpCutMultiplier;
+        }
+
+        // Dash solo si está desbloqueado en historia
+        if (Input.IsActionJustPressed("dash") && _dashCooldownTimer <= 0f && IsDashUnlocked())
+        {
+            _dashTimer = DashDuration;
+            _dashCooldownTimer = DashCooldown;
             velocity.Y = 0f;
         }
-        else if (_attackTimer > 0f)
-        {
-            _attackTimer -= dt;
-            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 8f * dt);
-            if (_attackTimer <= 0f)
-            {
-                _attackHitbox.Monitoring = false;
-            }
-        }
-        else
-        {
-            float direction = Input.GetAxis("move_left", "move_right");
-            if (direction != 0f)
-            {
-                _facing = direction > 0f ? 1 : -1;
-                velocity.X = direction * MoveSpeed;
-            }
-            else
-            {
-                velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 10f * dt);
-            }
 
-            if (!IsOnFloor())
-            {
-                velocity += GetGravity() * dt;
-            }
-            else if (Input.IsActionJustPressed("jump"))
-            {
-                velocity.Y = JumpVelocity;
-            }
-
-            if (Input.IsActionJustPressed("dash") && _gameState.IsDashUnlocked)
-            {
-                _dashTimer = DashDuration;
-            }
-            else if (Input.IsActionJustPressed("attack") && _attackCooldownTimer <= 0f)
-            {
-                BeginAttack();
-            }
+        // Ataque básico con combo (10 -> 10 -> 12.5)
+        if (Input.IsActionJustPressed("attack") && _attackCooldownTimer <= 0f)
+        {
+            StartSwordAttack();
         }
 
         Velocity = velocity;
         MoveAndSlide();
     }
 
-    public void TakeDamage(int amount, Vector2 knockback)
+    private void UpdateTimers(float dt, ref Vector2 velocity)
     {
-        if (_invulnerabilityTimer > 0f || _dead)
+        if (IsOnFloor())
+        {
+            _coyoteTimer = CoyoteTime;
+        }
+        else
+        {
+            _coyoteTimer = Mathf.Max(0f, _coyoteTimer - dt);
+        }
+
+        if (Input.IsActionJustPressed("jump"))
+        {
+            _jumpBufferTimer = JumpBufferTime;
+        }
+        else
+        {
+            _jumpBufferTimer = Mathf.Max(0f, _jumpBufferTimer - dt);
+        }
+
+        if (_dashTimer > 0f)
+        {
+            _dashTimer = Mathf.Max(0f, _dashTimer - dt);
+        }
+
+        if (_dashCooldownTimer > 0f)
+        {
+            _dashCooldownTimer = Mathf.Max(0f, _dashCooldownTimer - dt);
+        }
+
+        if (_comboResetTimer > 0f)
+        {
+            _comboResetTimer = Mathf.Max(0f, _comboResetTimer - dt);
+            if (_comboResetTimer == 0f)
+            {
+                _comboStep = 0;
+            }
+        }
+
+        if (_attackCooldownTimer > 0f)
+        {
+            _attackCooldownTimer = Mathf.Max(0f, _attackCooldownTimer - dt);
+        }
+
+        if (_attackTimer > 0f)
+        {
+            _attackTimer = Mathf.Max(0f, _attackTimer - dt);
+            if (_attackTimer == 0f)
+            {
+                EndSwordAttack();
+            }
+        }
+
+        // Mantener un pequeño freno en ataque si está en suelo
+        if (_attackTimer > 0f && IsOnFloor())
+        {
+            velocity.X *= 0.85f;
+        }
+    }
+
+    private void StartSwordAttack()
+    {
+        int nextHit = (_comboResetTimer > 0f ? _comboStep : 0) + 1;
+        if (nextHit > 3)
+        {
+            nextHit = 1;
+        }
+
+        _comboStep = nextHit;
+        _comboResetTimer = ComboWindow;
+        _attackTimer = AttackDuration;
+        _attackCooldownTimer = AttackCooldown;
+        _currentSwingDamage = (nextHit == 3) ? ThirdHitDamage : BaseSwordDamage;
+
+        _hitTargetsThisSwing.Clear();
+
+        if (_swordHitbox != null)
+        {
+            Vector2 pos = _swordHitbox.Position;
+            pos.X = Mathf.Abs(pos.X) * _facing;
+            _swordHitbox.Position = pos;
+            _swordHitbox.Monitoring = true;
+        }
+
+        GD.Print($"Combo golpe {nextHit}/3 -> Daño: {_currentSwingDamage}");
+    }
+
+    private void EndSwordAttack()
+    {
+        if (_swordHitbox != null)
+        {
+            _swordHitbox.Monitoring = false;
+        }
+        _hitTargetsThisSwing.Clear();
+    }
+
+    private void OnSwordHitboxBodyEntered(Node2D body)
+    {
+        TryApplyDamage(body);
+    }
+
+    private void OnSwordHitboxAreaEntered(Area2D area)
+    {
+        TryApplyDamage(area.GetParent() ?? area);
+    }
+
+    private void TryApplyDamage(Node target)
+    {
+        if (target == this || target is not IDamageable damageable)
         {
             return;
         }
 
-        _gameState.TakeDamage(amount);
-        _hitStunTimer = HitStunDuration;
-        _invulnerabilityTimer = InvulnerabilityDuration;
-        _attackTimer = 0f;
-        _attackHitbox.Monitoring = false;
-        Velocity = knockback.Normalized() * KnockbackStrength;
-
-        if (_gameState.CurrentHp <= 0)
+        ulong id = target.GetInstanceId();
+        if (!_hitTargetsThisSwing.Add(id))
         {
-            _dead = true;
+            return;
         }
+
+        Vector2 knockback = new Vector2(_facing * KnockbackForce, -40f);
+        int roundedDamage = Mathf.RoundToInt(_currentSwingDamage);
+        damageable.TakeDamage(roundedDamage, knockback);
     }
 
-    private void BeginAttack()
+    private bool IsDashUnlocked()
     {
-        _attackTimer = AttackDuration;
-        _attackCooldownTimer = AttackCooldown;
-        _attackShape.Position = new Vector2(_facing * AttackRange * 0.5f, 0f);
-        _attackShape.Shape = new RectangleShape2D
-        {
-            Size = new Vector2(AttackRange, AttackHeight)
-        };
-        _attackHitbox.Monitoring = true;
-    }
-
-    private void CreateAttackHitbox()
-    {
-        _attackHitbox = new Area2D
-        {
-            Name = "AttackHitbox",
-            Monitoring = false,
-            Monitorable = false,
-            CollisionLayer = 0,
-            CollisionMask = 2
-        };
-        _attackShape = new CollisionShape2D
-        {
-            Name = "AttackShape"
-        };
-        _attackHitbox.AddChild(_attackShape);
-        AddChild(_attackHitbox);
-        _attackHitbox.BodyEntered += OnAttackBodyEntered;
-    }
-
-    private void OnAttackBodyEntered(Node2D body)
-    {
-        if (body is IDamageable damageable && body != this)
-        {
-            Vector2 knockback = new(_facing, -0.15f);
-            damageable.TakeDamage(AttackDamage, knockback);
-        }
+        return GetNodeOrNull<GameState>("/root/GameState")?.DashUnlocked ?? false;
     }
 }

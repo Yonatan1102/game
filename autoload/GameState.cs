@@ -5,76 +5,55 @@ namespace CronicasTresDeidades;
 public partial class GameState : Node
 {
     [Signal]
-    public delegate void HpChangedEventHandler(int currentHp, int maxHp);
+    public delegate void PlayerHealthChangedEventHandler(float currentHp, float maxHp);
 
     [Signal]
-    public delegate void ActiveRelicChangedEventHandler(string relicId);
+    public delegate void DashUnlockedChangedEventHandler(bool unlocked);
 
     [Signal]
-    public delegate void DashUnlockedEventHandler();
+    public delegate void ActiveRelicChangedEventHandler(int relicIndex);
 
-    [Export] public int MaxHp { get; set; } = 6;
-    [Export] public int CurrentHp { get; private set; } = 6;
-    [Export] public string ActiveRelic { get; private set; } = "relic_0";
-    [Export] public bool IsDashUnlocked { get; private set; }
+    [Export] public float MaxPlayerHp = 100f;
+    [Export] public float StartingPlayerHp = 50f;
+
+    public float PlayerHp { get; private set; }
+    public bool DashUnlocked { get; private set; }
+    public int ActiveRelicIndex { get; private set; }
 
     public override void _Ready()
     {
-        GD.Print("GameState listo.");
+        PlayerHp = Mathf.Clamp(StartingPlayerHp, 0f, MaxPlayerHp);
+        GD.Print($"GameState listo. HP: {PlayerHp}/{MaxPlayerHp} | DashUnlocked: {DashUnlocked}");
     }
 
-
-    public void SetHp(int value)
+    public void DamagePlayer(float amount)
     {
-        int previousHp = CurrentHp;
-        CurrentHp = Mathf.Clamp(value, 0, MaxHp);
-        if (previousHp != CurrentHp)
-        {
-            EmitSignal("HpChanged", CurrentHp, MaxHp);
-        }
+        float clamped = Mathf.Max(0f, amount);
+        PlayerHp = Mathf.Max(0f, PlayerHp - clamped);
+        EmitSignal(SignalName.PlayerHealthChanged, PlayerHp, MaxPlayerHp);
     }
 
-    public void TakeDamage(int amount)
+    public void HealPlayer(float amount)
     {
-        if (amount > 0)
-        {
-            SetHp(CurrentHp - amount);
-        }
-    }
-
-    public void Heal(int amount)
-    {
-        if (amount > 0)
-        {
-            SetHp(CurrentHp + amount);
-        }
-    }
-
-    public bool SetActiveRelic(string relicId)
-    {
-        if (relicId is not ("relic_0" or "relic_1" or "relic_2" or "relic_3"))
-        {
-            return false;
-        }
-
-        if (ActiveRelic == relicId)
-        {
-            return true;
-        }
-
-        ActiveRelic = relicId;
-        EmitSignal("ActiveRelicChanged", ActiveRelic);
-        return true;
+        float clamped = Mathf.Max(0f, amount);
+        PlayerHp = Mathf.Min(MaxPlayerHp, PlayerHp + clamped);
+        EmitSignal(SignalName.PlayerHealthChanged, PlayerHp, MaxPlayerHp);
     }
 
     public void UnlockDash()
     {
-        if (IsDashUnlocked)
+        if (DashUnlocked)
         {
             return;
         }
 
-        IsDashUnlocked = true;
-        EmitSignal("DashUnlocked");
+        DashUnlocked = true;
+        EmitSignal(SignalName.DashUnlockedChanged, true);
+    }
+
+    public void SelectRelic(int relicIndex)
+    {
+        ActiveRelicIndex = Mathf.Clamp(relicIndex, 0, 3);
+        EmitSignal(SignalName.ActiveRelicChanged, ActiveRelicIndex);
     }
 }
